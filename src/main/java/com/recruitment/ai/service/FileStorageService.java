@@ -20,14 +20,18 @@ public class FileStorageService {
 
     public String storeFile(MultipartFile file, String subFolder) {
         try {
+            if (file == null || file.isEmpty()) throw new IllegalArgumentException("Vui lòng chọn file PDF.");
+            if (file.getSize() > 10L * 1024 * 1024) throw new IllegalArgumentException("File không được vượt quá 10 MB.");
+            String originalName = file.getOriginalFilename();
+            if (originalName == null || !originalName.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+                throw new IllegalArgumentException("Chỉ chấp nhận file PDF.");
+            }
             Path targetFolder = Paths.get(uploadDir, subFolder).toAbsolutePath().normalize();
             if (!Files.exists(targetFolder)) {
                 Files.createDirectories(targetFolder);
             }
 
-            String originalFilename = file.getOriginalFilename();
-            String cleanName = originalFilename != null ? originalFilename.replaceAll("[^a-zA-Z0-9.-]", "_") : "document.pdf";
-            String uniqueName = UUID.randomUUID() + "_" + cleanName;
+            String uniqueName = UUID.randomUUID() + ".pdf";
             Path targetPath = targetFolder.resolve(uniqueName);
 
             try (InputStream inputStream = file.getInputStream()) {

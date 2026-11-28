@@ -13,6 +13,9 @@ public class CreateJdRequest {
 
     private String domain;
     private String experience;
+    private String seniority;
+    private String workType;
+    private String workSchedule;
     private String khuVuc;
     private BigDecimal minSalary;
     private BigDecimal maxSalary;
@@ -31,6 +34,12 @@ public class CreateJdRequest {
 
     public String getExperience() { return experience; }
     public void setExperience(String experience) { this.experience = experience; }
+    public String getSeniority() { return seniority; }
+    public void setSeniority(String seniority) { this.seniority = seniority; }
+    public String getWorkType() { return workType; }
+    public void setWorkType(String workType) { this.workType = workType; }
+    public String getWorkSchedule() { return workSchedule; }
+    public void setWorkSchedule(String workSchedule) { this.workSchedule = workSchedule; }
 
     public String getKhuVuc() { return khuVuc; }
     public void setKhuVuc(String khuVuc) { this.khuVuc = khuVuc; }

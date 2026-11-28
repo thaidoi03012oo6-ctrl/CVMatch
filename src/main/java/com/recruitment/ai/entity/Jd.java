@@ -10,9 +10,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.ColumnTransformer;
+
 @Entity
 @Table(name = "jds")
-@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+@JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class Jd {
 
     @Id
@@ -22,7 +26,7 @@ public class Jd {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recruitment_id", nullable = false)
-    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "jdList"})
+    @JsonIgnoreProperties({ "hibernateLazyInitializer", "handler", "jdList" })
     private Recruitment recruitment;
 
     @Column(name = "job_title", nullable = false)
@@ -46,6 +50,15 @@ public class Jd {
     @Column(name = "experience")
     private String experience;
 
+    @Column(name = "seniority")
+    private String seniority;
+
+    @Column(name = "work_type")
+    private String workType;
+
+    @Column(name = "work_schedule")
+    private String workSchedule;
+
     @Column(name = "khu_vuc")
     private String khuVuc;
 
@@ -56,9 +69,11 @@ public class Jd {
     private String rawText;
 
     @Column(name = "vector", columnDefinition = "vector(768)")
+    @ColumnTransformer(write = "?::vector")
     private String vector;
 
-    @Column(name = "meta_data", columnDefinition = "jsonb")
+
+    @Column(name = "meta_data", columnDefinition = "TEXT")
     private String metaData;
 
     @Column(name = "created_at")
@@ -68,53 +83,141 @@ public class Jd {
     @OneToMany(mappedBy = "jd", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<JdChunk> chunks = new ArrayList<>();
 
-    public Jd() {}
+    public Jd() {
+    }
 
-    public UUID getJdId() { return jdId; }
-    public void setJdId(UUID jdId) { this.jdId = jdId; }
+    public UUID getJdId() {
+        return jdId;
+    }
 
-    public Recruitment getRecruitment() { return recruitment; }
-    public void setRecruitment(Recruitment recruitment) { this.recruitment = recruitment; }
+    public void setJdId(UUID jdId) {
+        this.jdId = jdId;
+    }
 
-    public String getJobTitle() { return jobTitle; }
-    public void setJobTitle(String jobTitle) { this.jobTitle = jobTitle; }
+    public Recruitment getRecruitment() {
+        return recruitment;
+    }
 
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
+    public void setRecruitment(Recruitment recruitment) {
+        this.recruitment = recruitment;
+    }
 
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public String getJobTitle() {
+        return jobTitle;
+    }
 
-    public LocalDate getDeadline() { return deadline; }
-    public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
+    public void setJobTitle(String jobTitle) {
+        this.jobTitle = jobTitle;
+    }
 
-    public BigDecimal getMinSalary() { return minSalary; }
-    public void setMinSalary(BigDecimal minSalary) { this.minSalary = minSalary; }
+    public String getDescription() {
+        return description;
+    }
 
-    public BigDecimal getMaxSalary() { return maxSalary; }
-    public void setMaxSalary(BigDecimal maxSalary) { this.maxSalary = maxSalary; }
+    public void setDescription(String description) {
+        this.description = description;
+    }
 
-    public String getExperience() { return experience; }
-    public void setExperience(String experience) { this.experience = experience; }
+    public String getStatus() {
+        return status;
+    }
 
-    public String getKhuVuc() { return khuVuc; }
-    public void setKhuVuc(String khuVuc) { this.khuVuc = khuVuc; }
+    public void setStatus(String status) {
+        this.status = status;
+    }
 
-    public String getDomain() { return domain; }
-    public void setDomain(String domain) { this.domain = domain; }
+    public LocalDate getDeadline() {
+        return deadline;
+    }
 
-    public String getRawText() { return rawText; }
-    public void setRawText(String rawText) { this.rawText = rawText; }
+    public void setDeadline(LocalDate deadline) {
+        this.deadline = deadline;
+    }
 
-    public String getVector() { return vector; }
-    public void setVector(String vector) { this.vector = vector; }
+    public BigDecimal getMinSalary() {
+        return minSalary;
+    }
 
-    public String getMetaData() { return metaData; }
-    public void setMetaData(String metaData) { this.metaData = metaData; }
+    public void setMinSalary(BigDecimal minSalary) {
+        this.minSalary = minSalary;
+    }
 
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public BigDecimal getMaxSalary() {
+        return maxSalary;
+    }
 
-    public List<JdChunk> getChunks() { return chunks; }
-    public void setChunks(List<JdChunk> chunks) { this.chunks = chunks; }
+    public void setMaxSalary(BigDecimal maxSalary) {
+        this.maxSalary = maxSalary;
+    }
+
+    public String getExperience() {
+        return experience;
+    }
+
+    public String getSeniority() { return seniority; }
+    public void setSeniority(String seniority) { this.seniority = seniority; }
+    public String getWorkType() { return workType; }
+    public void setWorkType(String workType) { this.workType = workType; }
+    public String getWorkSchedule() { return workSchedule; }
+    public void setWorkSchedule(String workSchedule) { this.workSchedule = workSchedule; }
+
+    public void setExperience(String experience) {
+        this.experience = experience;
+    }
+
+    public String getKhuVuc() {
+        return khuVuc;
+    }
+
+    public void setKhuVuc(String khuVuc) {
+        this.khuVuc = khuVuc;
+    }
+
+    public String getDomain() {
+        return domain;
+    }
+
+    public void setDomain(String domain) {
+        this.domain = domain;
+    }
+
+    public String getRawText() {
+        return rawText;
+    }
+
+    public void setRawText(String rawText) {
+        this.rawText = rawText;
+    }
+
+    public String getVector() {
+        return vector;
+    }
+
+    public void setVector(String vector) {
+        this.vector = vector;
+    }
+
+    public String getMetaData() {
+        return metaData;
+    }
+
+    public void setMetaData(String metaData) {
+        this.metaData = metaData;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public List<JdChunk> getChunks() {
+        return chunks;
+    }
+
+    public void setChunks(List<JdChunk> chunks) {
+        this.chunks = chunks;
+    }
 }

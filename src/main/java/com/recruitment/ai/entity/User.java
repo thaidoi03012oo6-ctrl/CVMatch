@@ -1,5 +1,6 @@
 package com.recruitment.ai.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -18,10 +19,14 @@ public class User {
     private String email;
 
     @Column(nullable = false)
+    @JsonIgnore
     private String password;
 
     @Column(nullable = false)
     private String role; // ROLE_ADMIN, ROLE_CANDIDATE, ROLE_RECRUITMENT
+
+    @Column(name = "status")
+    private String status = "ACTIVE"; // ACTIVE, LOCKED
 
     @Column(name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
@@ -51,6 +56,9 @@ public class User {
 
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+
+    public String getStatus() { return status != null ? status : "ACTIVE"; }
+    public void setStatus(String status) { this.status = status; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

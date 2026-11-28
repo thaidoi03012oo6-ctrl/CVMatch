@@ -7,6 +7,7 @@ public class JdSearchResultDto {
     private UUID jdId;
     private String jobTitle;
     private String companyName;
+    private String companyIndustry;
     private String domain;
     private String experience;
     private String khuVuc;
@@ -14,6 +15,11 @@ public class JdSearchResultDto {
     private BigDecimal maxSalary;
     private String description;
     private double similarityScore;
+    private boolean saved;
+    private String seniority;
+    private String workType;
+    private String workSchedule;
+    private java.time.Instant createdAt;
 
     public JdSearchResultDto() {}
 
@@ -40,6 +46,8 @@ public class JdSearchResultDto {
 
     public String getCompanyName() { return companyName; }
     public void setCompanyName(String companyName) { this.companyName = companyName; }
+    public String getCompanyIndustry() { return companyIndustry; }
+    public void setCompanyIndustry(String companyIndustry) { this.companyIndustry = companyIndustry; }
 
     public String getDomain() { return domain; }
     public void setDomain(String domain) { this.domain = domain; }
@@ -61,4 +69,14 @@ public class JdSearchResultDto {
 
     public double getSimilarityScore() { return similarityScore; }
     public void setSimilarityScore(double similarityScore) { this.similarityScore = similarityScore; }
+    public boolean isSaved() { return saved; }
+    public void setSaved(boolean saved) { this.saved = saved; }
+    public String getSeniority() { return seniority; }
+    public void setSeniority(String seniority) { this.seniority = seniority; }
+    public String getWorkType() { return workType; }
+    public void setWorkType(String workType) { this.workType = workType; }
+    public String getWorkSchedule() { return workSchedule; }
+    public void setWorkSchedule(String workSchedule) { this.workSchedule = workSchedule; }
+    public java.time.Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(java.time.Instant createdAt) { this.createdAt = createdAt; }
 }

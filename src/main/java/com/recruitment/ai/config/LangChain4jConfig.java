@@ -15,7 +15,7 @@ import java.time.Duration;
 @Configuration
 public class LangChain4jConfig {
 
-    @Value("${gemini.api.key}")
+    @Value("${gemini.api.key:${GEMINI_API_KEY:}}")
     private String apiKey;
 
     @Value("${gemini.api.model:gemini-3.5-flash}")
@@ -51,5 +51,29 @@ public class LangChain4jConfig {
     @Bean
     public DocumentSplitter documentSplitter() {
         return DocumentSplitters.recursive(500, 100);
+    }
+
+    @Bean
+    public dev.langchain4j.memory.chat.ChatMemoryProvider chatMemoryProvider() {
+        java.util.Map<Object, dev.langchain4j.memory.ChatMemory> memories = new java.util.concurrent.ConcurrentHashMap<>();
+        return memoryId -> memories.computeIfAbsent(memoryId, id ->
+                dev.langchain4j.memory.chat.MessageWindowChatMemory.builder()
+                        .id(id)
+                        .maxMessages(25)
+                        .build()
+        );
+    }
+
+    @Bean
+    public com.recruitment.ai.service.RecruitmentAssistant recruitmentAssistant(
+            ChatLanguageModel geminiChatModel,
+            dev.langchain4j.memory.chat.ChatMemoryProvider chatMemoryProvider,
+            com.recruitment.ai.tool.RecruitmentMemoryTool memoryTool,
+            com.recruitment.ai.tool.RecruitmentDatabaseTool databaseTool) {
+        return dev.langchain4j.service.AiServices.builder(com.recruitment.ai.service.RecruitmentAssistant.class)
+                .chatLanguageModel(geminiChatModel)
+                .chatMemoryProvider(chatMemoryProvider)
+                .tools(memoryTool, databaseTool)
+                .build();
     }
 }

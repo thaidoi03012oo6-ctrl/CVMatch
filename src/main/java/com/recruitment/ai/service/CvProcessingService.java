@@ -111,10 +111,55 @@ public class CvProcessingService {
         return savedCv;
     }
 
-    public List<CvSearchResultDto> searchCvs(String keyword, String domain, String khuVuc, int topK) {
-        String queryText = (keyword != null && !keyword.isBlank()) ? keyword : "software engineer candidate";
-        String queryVector = embeddingHelper.embedToPgVectorString(queryText);
-        List<Object[]> rows = cvRepository.searchCvs(queryVector, keyword, domain, khuVuc, topK);
+    @Transactional
+    public Cv processAndSaveCvFromText(String rawText, Candidate candidate) {
+        String text = rawText == null ? "" : rawText.trim();
+        if (text.length() < 30 || text.length() > 30000) {
+            throw new IllegalArgumentException("Nội dung CV phải từ 30 đến 30.000 ký tự.");
+        }
+        ExtractedCvData extractedData = llmPdfExtractionService.extractCvFieldsWithLlm(text);
+        if (extractedData.candidateFullName() != null && !extractedData.candidateFullName().isBlank()) {
+            candidate.setFullName(extractedData.candidateFullName());
+            candidateRepository.save(candidate);
+        }
+        String summary = extractedData.cvTitle() + " " + extractedData.experience() + "\n" + text.substring(0, Math.min(text.length(), 2000));
+        Cv cv = new Cv();
+        cv.setCandidate(candidate);
+        cv.setFileUrl("manual-input");
+        cv.setCvTitle(extractedData.cvTitle());
+        cv.setDomain(extractedData.domain());
+        cv.setExperience(extractedData.experience());
+        cv.setKhuVuc(extractedData.khuVuc());
+        cv.setRawText(text);
+        cv.setVector(embeddingHelper.embedToPgVectorString(summary));
+        cv.setMetaData("{\"source\":\"manual-input\",\"skills\":[]}");
+        cv.setCreatedAt(Instant.now());
+        Cv savedCv = cvRepository.save(cv);
+
+        List<TextSegment> segments = documentSplitter.split(Document.from(text));
+        List<CvChunk> chunks = new ArrayList<>();
+        for (int i = 0; i < segments.size(); i++) {
+            TextSegment segment = segments.get(i);
+            CvChunk chunk = new CvChunk();
+            chunk.setCv(savedCv);
+            chunk.setChunkIndex(i);
+            chunk.setContent(segment.text());
+            chunk.setVector(embeddingHelper.embedToPgVectorString(segment.text()));
+            chunk.setMetaData(String.format("{\"index\":%d,\"length\":%d}", i, segment.text().length()));
+            chunks.add(chunk);
+        }
+        cvChunkRepository.saveAll(chunks);
+        return savedCv;
+    }
+
+    public List<CvSearchResultDto> searchCvs(String keyword, String domain, String khuVuc, int topK, UUID recruiterId) {
+        String queryVector = null;
+        String searchTerms = String.join("|", SearchSynonyms.expand(keyword));
+        if (keyword != null && !keyword.isBlank()) {
+            try { queryVector = embeddingHelper.embedToPgVectorString(searchTerms); }
+            catch (Exception e) { log.warn("CV search continues with text filters because embeddings are unavailable: {}", e.getMessage()); }
+        }
+        List<Object[]> rows = cvRepository.searchCvs(queryVector, searchTerms, domain, khuVuc, Math.max(1, Math.min(topK, 50)), recruiterId);
         List<CvSearchResultDto> dtos = new ArrayList<>();
         for (Object[] row : rows) {
             UUID cvId = (UUID) row[0];
@@ -123,9 +168,9 @@ public class CvProcessingService {
             String dom = (String) row[3];
             String exp = (String) row[4];
             String kv = (String) row[5];
-            String fileUrl = (String) row[6];
+            String fileUrl = null;
             String metaData = (String) row[7];
-            double similarity = ((Number) row[8]).doubleValue();
+            double similarity = row[8] == null ? 0d : ((Number) row[8]).doubleValue();
             dtos.add(new CvSearchResultDto(cvId, cvTitle, candName, dom, exp, kv, fileUrl, metaData, similarity));
         }
         return dtos;

@@ -24,7 +24,7 @@ public class SuggestedMatch {
     @JoinColumn(name = "jd_id", nullable = false)
     private Jd jd;
 
-    @Column(name = "similarity_score", precision = 5, scale = 4)
+    @Column(name = "similarity_score", precision = 5, scale = 2)
     private BigDecimal similarityScore;
 
     @Column(name = "ai_score")

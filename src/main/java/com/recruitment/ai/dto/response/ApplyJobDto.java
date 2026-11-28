@@ -15,6 +15,9 @@ public class ApplyJobDto {
     private String status;
     private Instant applyTime;
     private BigDecimal matchScore;
+    private boolean demoData;
+    private String evaluationReason;
+    private java.time.Instant evaluatedAt;
 
     public ApplyJobDto() {}
 
@@ -47,4 +50,14 @@ public class ApplyJobDto {
 
     public BigDecimal getMatchScore() { return matchScore; }
     public void setMatchScore(BigDecimal matchScore) { this.matchScore = matchScore; }
+
+    public boolean isDemoData() { return demoData; }
+    public void setDemoData(boolean demoData) { this.demoData = demoData; }
+    public String getEvaluationReason() { return evaluationReason; }
+    public void setEvaluationReason(String evaluationReason) { this.evaluationReason = evaluationReason; }
+    public java.time.Instant getEvaluatedAt() { return evaluatedAt; }
+    public void setEvaluatedAt(java.time.Instant evaluatedAt) { this.evaluatedAt = evaluatedAt; }
+    public com.recruitment.ai.service.MatchFitCategory getFitCategory() {
+        return com.recruitment.ai.service.MatchFitCategory.from(matchScore);
+    }
 }

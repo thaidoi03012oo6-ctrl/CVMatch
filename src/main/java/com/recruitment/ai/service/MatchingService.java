@@ -6,6 +6,7 @@ import com.recruitment.ai.entity.Cv;
 import com.recruitment.ai.entity.Jd;
 import com.recruitment.ai.entity.SuggestedMatch;
 import com.recruitment.ai.repository.CvRepository;
+import com.recruitment.ai.repository.ApplyJobRepository;
 import com.recruitment.ai.repository.JdRepository;
 import com.recruitment.ai.repository.SuggestedMatchRepository;
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.Objects;
 
 @Service
 public class MatchingService {
@@ -29,22 +31,48 @@ public class MatchingService {
     private final EmbeddingHelperService embeddingHelper;
     private final GeminiEvaluationService geminiEvaluationService;
     private final SuggestedMatchRepository suggestedMatchRepository;
+    private final ApplyJobRepository applyJobRepository;
 
     public MatchingService(
             JdRepository jdRepository,
             CvRepository cvRepository,
             EmbeddingHelperService embeddingHelper,
             GeminiEvaluationService geminiEvaluationService,
-            SuggestedMatchRepository suggestedMatchRepository) {
+            SuggestedMatchRepository suggestedMatchRepository,
+            ApplyJobRepository applyJobRepository) {
         this.jdRepository = jdRepository;
         this.cvRepository = cvRepository;
         this.embeddingHelper = embeddingHelper;
         this.geminiEvaluationService = geminiEvaluationService;
         this.suggestedMatchRepository = suggestedMatchRepository;
+        this.applyJobRepository = applyJobRepository;
     }
 
     public record CvVectorItem(UUID cvId, String cvTitle, String candidateName, String domain, String rawText, double similarityScore) {}
     public record JdVectorItem(UUID jdId, String jobTitle, String companyName, String domain, String rawText, double similarityScore) {}
+
+    @Transactional
+    public MatchEvaluationDto evaluateApplication(UUID applyId) {
+        var application = applyJobRepository.findById(applyId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hồ sơ ứng tuyển"));
+        Cv cv = application.getCv();
+        Jd jd = application.getJd();
+        String cvText = application.getCvTextSnapshot();
+        if (cvText == null || cvText.isBlank()) cvText = cv.getRawText();
+        GeminiEvaluationService.EvaluationResult result = cvText == null || cvText.isBlank()
+                ? new GeminiEvaluationService.EvaluationResult(null, "Chưa đủ dữ liệu để đánh giá: CV nộp không có nội dung văn bản.", List.of(), List.of())
+                : geminiEvaluationService.evaluateMatch(jd.getJobTitle(), jd.getDescription(),
+                        Objects.toString(application.getCvTitleSnapshot(), cv.getCvTitle()), cvText);
+        application.setMatchScore(result.matchScore() == null ? null : BigDecimal.valueOf(result.matchScore()));
+        application.setEvaluationReason(result.detailedReason());
+        application.setEvaluationGaps(String.join("\n", result.skillGaps()));
+        application.setEvaluationRecommendations(String.join("\n", result.recommendations()));
+        application.setEvaluatedAt(result.matchScore() == null ? null : Instant.now());
+        applyJobRepository.save(application);
+        return new MatchEvaluationDto(cv.getCvId(), cv.getCandidate().getFullName(),
+                Objects.toString(application.getCvTitleSnapshot(), cv.getCvTitle()), cv.getDomain(), 0,
+                result.matchScore(), result.detailedReason(), result.skillGaps(), result.recommendations());
+    }
 
     @Transactional
     public List<MatchEvaluationDto> matchCvsForJd(UUID jdId, int topK, String domainFilter) {
@@ -60,7 +88,8 @@ public class MatchingService {
             jdRepository.save(jd);
         }
 
-        List<Object[]> rawCandidates = cvRepository.findTopKCvsByVectorSimilarity(jdVector, topK, domainFilter);
+        List<Object[]> rawCandidates = cvRepository.findAppliedCvsForJd(jdId, jdVector,
+                Math.max(1, Math.min(topK, 100)), domainFilter);
         List<MatchEvaluationDto> evaluations = new ArrayList<>();
 
         for (Object[] row : rawCandidates) {
@@ -69,7 +98,7 @@ public class MatchingService {
             String candidateName = (String) row[2];
             String domain = (String) row[3];
             String rawCvText = (String) row[4];
-            double vectorSim = ((Number) row[5]).doubleValue();
+            double vectorSim = row[5] == null ? 0d : ((Number) row[5]).doubleValue();
 
             GeminiEvaluationService.EvaluationResult eval = geminiEvaluationService.evaluateMatch(
                     jd.getJobTitle(),
@@ -91,6 +120,15 @@ public class MatchingService {
             );
             evaluations.add(dto);
 
+            applyJobRepository.findByCvAndJd(cvRepository.getReferenceById(cvId), jd).ifPresent(application -> {
+                application.setMatchScore(eval.matchScore() == null ? null : BigDecimal.valueOf(eval.matchScore()));
+                application.setEvaluationReason(eval.detailedReason());
+                application.setEvaluationGaps(String.join("\n", eval.skillGaps()));
+                application.setEvaluationRecommendations(String.join("\n", eval.recommendations()));
+                application.setEvaluatedAt(eval.matchScore() == null ? null : Instant.now());
+                applyJobRepository.save(application);
+            });
+
             Cv cv = cvRepository.findById(cvId).orElse(null);
             if (cv != null) {
                 SuggestedMatch suggestedMatch = suggestedMatchRepository.findByCvAndJd(cv, jd)
@@ -106,13 +144,16 @@ public class MatchingService {
             }
         }
 
-        evaluations.sort((a, b) -> Integer.compare(b.getMatchScore(), a.getMatchScore()));
+        evaluations.sort(java.util.Comparator.comparing(MatchEvaluationDto::getMatchScore,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
         return evaluations;
     }
 
-    public List<CvVectorItem> searchCvsByKeyword(String keyword, int topK, String domainFilter) {
+    public List<CvVectorItem> searchCvsByKeyword(String keyword, int topK, String domainFilter, UUID recruiterId) {
         String queryVector = embeddingHelper.embedToPgVectorString(keyword);
-        List<Object[]> rows = cvRepository.findTopKCvsByVectorSimilarity(queryVector, topK, domainFilter);
+        List<Object[]> rows = recruiterId == null
+                ? cvRepository.findTopKCvsByVectorSimilarity(queryVector, Math.max(1, Math.min(topK, 100)), domainFilter)
+                : cvRepository.findAppliedCvsForRecruiter(queryVector, recruiterId, Math.max(1, Math.min(topK, 100)), domainFilter);
         List<CvVectorItem> items = new ArrayList<>();
         for (Object[] row : rows) {
             items.add(new CvVectorItem(
@@ -150,9 +191,11 @@ public class MatchingService {
             String companyName = (String) row[2];
             String domain = (String) row[3];
             String rawJdText = (String) row[4];
-            double vectorSim = ((Number) row[5]).doubleValue();
+            double vectorSim = row[5] == null ? 0d : ((Number) row[5]).doubleValue();
 
-            GeminiEvaluationService.EvaluationResult eval = geminiEvaluationService.evaluateMatch(
+            GeminiEvaluationService.EvaluationResult eval = (cv.getRawText() == null || cv.getRawText().isBlank())
+                    ? new GeminiEvaluationService.EvaluationResult(null, "Chưa đủ dữ liệu để đánh giá: CV chưa có nội dung văn bản.", List.of(), List.of())
+                    : geminiEvaluationService.evaluateMatch(
                     jobTitle,
                     rawJdText,
                     cv.getCvTitle(),
@@ -187,7 +230,8 @@ public class MatchingService {
             }
         }
 
-        evaluations.sort((a, b) -> Integer.compare(b.getMatchScore(), a.getMatchScore()));
+        evaluations.sort(java.util.Comparator.comparing(JdMatchEvaluationDto::getMatchScore,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
         return evaluations;
     }
 }

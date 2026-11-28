@@ -9,14 +9,14 @@ public class MatchEvaluationDto {
     private String cvTitle;
     private String domain;
     private double vectorSimilarity;
-    private int matchScore;
+    private Integer matchScore;
     private String detailedReason;
     private List<String> skillGaps;
     private List<String> recommendations;
 
     public MatchEvaluationDto() {}
 
-    public MatchEvaluationDto(UUID cvId, String candidateName, String cvTitle, String domain, double vectorSimilarity, int matchScore, String detailedReason, List<String> skillGaps, List<String> recommendations) {
+    public MatchEvaluationDto(UUID cvId, String candidateName, String cvTitle, String domain, double vectorSimilarity, Integer matchScore, String detailedReason, List<String> skillGaps, List<String> recommendations) {
         this.cvId = cvId;
         this.candidateName = candidateName;
         this.cvTitle = cvTitle;
@@ -43,8 +43,8 @@ public class MatchEvaluationDto {
     public double getVectorSimilarity() { return vectorSimilarity; }
     public void setVectorSimilarity(double vectorSimilarity) { this.vectorSimilarity = vectorSimilarity; }
 
-    public int getMatchScore() { return matchScore; }
-    public void setMatchScore(int matchScore) { this.matchScore = matchScore; }
+    public Integer getMatchScore() { return matchScore; }
+    public void setMatchScore(Integer matchScore) { this.matchScore = matchScore; }
 
     public String getDetailedReason() { return detailedReason; }
     public void setDetailedReason(String detailedReason) { this.detailedReason = detailedReason; }
@@ -54,4 +54,8 @@ public class MatchEvaluationDto {
 
     public List<String> getRecommendations() { return recommendations; }
     public void setRecommendations(List<String> recommendations) { this.recommendations = recommendations; }
+    public com.recruitment.ai.service.MatchFitCategory getFitCategory() {
+        return matchScore == null ? com.recruitment.ai.service.MatchFitCategory.NOT_ASSESSED
+                : com.recruitment.ai.service.MatchFitCategory.from(java.math.BigDecimal.valueOf(matchScore));
+    }
 }

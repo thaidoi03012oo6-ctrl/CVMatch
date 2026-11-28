@@ -74,6 +74,7 @@ public class AuthService {
         recruitment.setPassword(passwordEncoder.encode(req.getPassword()));
         recruitment.setRole("ROLE_RECRUITMENT");
         recruitment.setCompanyName(req.getCompanyName());
+        recruitment.setIndustry(req.getIndustry());
         recruitment.setPhone(req.getPhone());
         recruitment.setAddress(req.getAddress());
         recruitment.setContactName(req.getContactName());
@@ -89,6 +90,10 @@ public class AuthService {
     public AuthResponse login(LoginRequest req) {
         User user = userRepository.findByEmail(req.getEmail())
                 .orElseThrow(() -> new IllegalArgumentException("Email hoặc mật khẩu không chính xác!"));
+
+        if ("LOCKED".equalsIgnoreCase(user.getStatus())) {
+            throw new IllegalArgumentException("Tài khoản của bạn đã bị khóa bởi Quản trị viên. Vui lòng liên hệ để được hỗ trợ!");
+        }
 
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
             throw new IllegalArgumentException("Email hoặc mật khẩu không chính xác!");
@@ -136,6 +141,7 @@ public class AuthService {
         } else if ("ROLE_RECRUITMENT".equals(user.getRole())) {
             recruitmentRepository.findById(userId).ifPresent(r -> {
                 map.put("companyName", r.getCompanyName());
+                map.put("industry", r.getIndustry());
                 map.put("displayName", r.getCompanyName() != null && !r.getCompanyName().isBlank() ? r.getCompanyName() : user.getEmail());
                 map.put("contactName", r.getContactName());
                 map.put("phone", r.getPhone());
@@ -169,6 +175,7 @@ public class AuthService {
         } else if ("ROLE_RECRUITMENT".equals(user.getRole())) {
             recruitmentRepository.findById(userId).ifPresent(r -> {
                 if (req.containsKey("companyName") && req.get("companyName") != null) r.setCompanyName(req.get("companyName").toString());
+                if (req.containsKey("industry") && req.get("industry") != null) r.setIndustry(req.get("industry").toString());
                 if (req.containsKey("contactName")) r.setContactName(req.get("contactName") != null ? req.get("contactName").toString() : null);
                 if (req.containsKey("phone")) r.setPhone(req.get("phone") != null ? req.get("phone").toString() : null);
                 if (req.containsKey("address")) r.setAddress(req.get("address") != null ? req.get("address").toString() : null);

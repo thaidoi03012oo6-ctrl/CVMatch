@@ -24,7 +24,7 @@ public class GeminiEvaluationService {
     }
 
     public record EvaluationResult(
-            int matchScore,
+            Integer matchScore,
             String detailedReason,
             List<String> skillGaps,
             List<String> recommendations
@@ -52,6 +52,11 @@ public class GeminiEvaluationService {
     }
 
     public EvaluationResult evaluateMatch(String jdTitle, String jdDescription, String cvTitle, String cvText) {
+        if (jdDescription == null || jdDescription.trim().length() < 20 || cvText == null || cvText.trim().length() < 30) {
+            return new EvaluationResult(null,
+                    "Chưa đủ dữ liệu để đánh giá: mô tả JD hoặc nội dung CV quá ngắn/không đọc được.",
+                    List.of(), List.of("Bổ sung nội dung tuyển dụng hoặc CV rồi đánh giá lại."));
+        }
         String prompt = String.format("""
             Bạn là Giám đốc Kỹ thuật & Chuyên gia Tuyển dụng AI (Lead Technical Recruiter).
             Hãy phân tích kỹ lưỡng mức độ phù hợp giữa Mô tả Công việc (JD) và Hồ sơ Ứng viên (CV).
@@ -64,6 +69,11 @@ public class GeminiEvaluationService {
                "skillGaps": ["<Điểm thiếu sót 1>", "<Điểm thiếu sót 2>"],
                "recommendations": ["<Đề xuất cải thiện hoặc câu hỏi phỏng vấn>"]
             }
+            2. Chỉ dùng bằng chứng liên quan công việc. Bỏ qua tên, giới tính, ảnh, tuổi, tình trạng gia đình và thông tin cá nhân không liên quan.
+            3. Chấm theo cùng một rubric cho mọi ứng viên: kỹ năng/năng lực có bằng chứng 40 điểm, kinh nghiệm liên quan 30 điểm,
+               bằng cấp/chứng chỉ/giấy phép khi JD yêu cầu 20 điểm, mức độ phù hợp với trách nhiệm công việc 10 điểm.
+               Nếu JD nêu điều kiện bắt buộc, ghi rõ điều kiện chưa có bằng chứng vào skillGaps; không tự bịa dữ kiện CV.
+            4. Nếu CV không đọc được hoặc dữ liệu không đủ để so sánh, trả matchScore là null và giải thích rõ.
 
             === MÔ TẢ CÔNG VIỆC (JD) ===
             Vị trí: %s
@@ -92,7 +102,11 @@ public class GeminiEvaluationService {
             cleanJson = cleanJson.trim();
 
             JsonNode root = objectMapper.readTree(cleanJson);
-            int score = root.path("matchScore").asInt(75);
+            JsonNode scoreNode = root.path("matchScore");
+            if (!scoreNode.isNumber() || scoreNode.asInt() < 0 || scoreNode.asInt() > 100) {
+                throw new IllegalArgumentException("Gemini response did not contain a valid 0-100 score");
+            }
+            int score = scoreNode.asInt();
             String reason = root.path("detailedReason").asText("Hồ sơ ứng viên có các kỹ năng phù hợp với yêu cầu công việc.");
 
             List<String> gaps = new ArrayList<>();
@@ -115,10 +129,10 @@ public class GeminiEvaluationService {
         } catch (Exception e) {
             log.error("Lỗi khi phân tích bằng Gemini: {}", e.getMessage());
             return new EvaluationResult(
-                    70,
-                    "Ứng viên đáp ứng các kỹ năng cốt lõi dựa trên độ tương đồng ngữ nghĩa vector.",
-                    List.of("Cần phỏng vấn thêm để kiểm tra kỹ năng thực tế"),
-                    List.of("Chuẩn bị bài test kỹ thuật về chuyên môn dự án")
+                    null,
+                    "Chưa đủ dữ liệu để đánh giá do dịch vụ đánh giá không trả về kết quả hợp lệ.",
+                    List.of(),
+                    List.of("Nhà tuyển dụng cần kiểm tra hồ sơ thủ công.")
             );
         }
     }

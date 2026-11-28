@@ -2,6 +2,7 @@ package com.recruitment.ai.config;
 
 import com.recruitment.ai.entity.*;
 import com.recruitment.ai.repository.*;
+import com.recruitment.ai.service.DemoDatasetGenerator;
 import com.recruitment.ai.service.EmbeddingHelperService;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -24,6 +26,9 @@ public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
+    @Value("${app.demo.seed-samples-on-startup:false}")
+    private boolean seedSamplesOnStartup;
+
     private final UserRepository userRepository;
     private final AdminRepository adminRepository;
     private final CandidateRepository candidateRepository;
@@ -32,9 +37,11 @@ public class DataInitializer implements CommandLineRunner {
     private final JdChunkRepository jdChunkRepository;
     private final CvRepository cvRepository;
     private final CvChunkRepository cvChunkRepository;
+    private final ApplyJobRepository applyJobRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmbeddingHelperService embeddingHelper;
     private final DocumentSplitter documentSplitter;
+    private final DemoDatasetGenerator demoDatasetGenerator;
 
     public DataInitializer(
             UserRepository userRepository,
@@ -45,9 +52,11 @@ public class DataInitializer implements CommandLineRunner {
             JdChunkRepository jdChunkRepository,
             CvRepository cvRepository,
             CvChunkRepository cvChunkRepository,
+            ApplyJobRepository applyJobRepository,
             PasswordEncoder passwordEncoder,
             EmbeddingHelperService embeddingHelper,
-            DocumentSplitter documentSplitter) {
+            DocumentSplitter documentSplitter,
+            DemoDatasetGenerator demoDatasetGenerator) {
         this.userRepository = userRepository;
         this.adminRepository = adminRepository;
         this.candidateRepository = candidateRepository;
@@ -56,9 +65,11 @@ public class DataInitializer implements CommandLineRunner {
         this.jdChunkRepository = jdChunkRepository;
         this.cvRepository = cvRepository;
         this.cvChunkRepository = cvChunkRepository;
+        this.applyJobRepository = applyJobRepository;
         this.passwordEncoder = passwordEncoder;
         this.embeddingHelper = embeddingHelper;
         this.documentSplitter = documentSplitter;
+        this.demoDatasetGenerator = demoDatasetGenerator;
     }
 
     @Override
@@ -66,13 +77,20 @@ public class DataInitializer implements CommandLineRunner {
     public void run(String... args) {
         try {
             seedAdmin();
-            Recruitment recruiter = seedRecruiter();
-            seedSampleJd(recruiter);
-            Candidate candidate = seedCandidate();
-            seedSampleCv(candidate);
-            seedDiverseData();
+            if (seedSamplesOnStartup) {
+                Recruitment recruiter = seedRecruiter();
+                seedSampleJd(recruiter);
+                Candidate candidate = seedCandidate();
+                seedSampleCv(candidate);
+                seedDiverseData();
+                if (jdRepository.count() < 50) {
+                    log.info("Bổ sung bộ dữ liệu demo lớn (30 công ty, 200 JD, 1000 ứng viên, 5000 hồ sơ)...");
+                    demoDatasetGenerator.generate();
+                    log.info("Hoàn tất tạo bộ dữ liệu lớn!");
+                }
+            }
         } catch (Exception e) {
-            log.warn("Lỗi khi khởi tạo dữ liệu mẫu: {}", e.getMessage());
+            log.warn("Lỗi khi khởi tạo dữ liệu mẫu: {}", e.getMessage(), e);
         }
     }
 
@@ -255,7 +273,7 @@ public class DataInitializer implements CommandLineRunner {
         });
 
         // 3. TechCorp recruiter
-        Recruitment techcorp = recruitmentRepository.findByEmail("recruiter@techcorp.com").orElse(null);
+        Recruitment techcorp = seedRecruiter();
 
         // --- BỔ SUNG JDs VÀO DATABASE ---
         createJdIfNotExists(
@@ -436,7 +454,104 @@ public class DataInitializer implements CommandLineRunner {
             "{\"skills\":[\"Docker\", \"Kubernetes\", \"AWS Cloud\", \"Terraform\", \"GitHub Actions\", \"Prometheus\", \"CI/CD\"]}"
         );
 
+        seedJobMarketplaceSamples(techcorp);
+        seedBulkCandidateSamples();
+        seedDemoApplications(techcorp);
+
         log.info("Hoàn tất bổ sung dữ liệu mẫu đa dạng vào cơ sở dữ liệu!");
+    }
+
+    private void seedJobMarketplaceSamples(Recruitment recruiter) {
+        if (recruiter == null) return;
+        createJdIfNotExists(recruiter, "Kỹ sư xây dựng công trình dân dụng (Demo)", "Xây dựng / Kiến trúc", "2-5 năm", "Ha Noi", new BigDecimal("18000000"), new BigDecimal("32000000"),
+                "TRÁCH NHIỆM: Thiết kế, giám sát và nghiệm thu công trình dân dụng.\nYÊU CẦU: Đọc bản vẽ AutoCAD, hiểu tiêu chuẩn xây dựng, phối hợp nhà thầu và quản lý tiến độ.", "{\"demo\":true}");
+        createJdIfNotExists(recruiter, "Kiến trúc sư thiết kế (Demo)", "Xây dựng / Kiến trúc", "2-4 năm", "Ho Chi Minh", new BigDecimal("20000000"), new BigDecimal("35000000"),
+                "TRÁCH NHIỆM: Thiết kế phương án kiến trúc, triển khai hồ sơ và phối hợp kỹ sư kết cấu.\nYÊU CẦU: Thành thạo AutoCAD, Revit hoặc SketchUp, có tư duy không gian và giao tiếp tốt.", "{\"demo\":true}");
+        createJdIfNotExists(recruiter, "Tài xế giao nhận hàng hóa (Demo)", "Vận tải / Logistics", "1-3 năm", "Ho Chi Minh", new BigDecimal("12000000"), new BigDecimal("20000000"),
+                "TRÁCH NHIỆM: Giao nhận hàng đúng lịch, kiểm tra chứng từ và tình trạng phương tiện.\nYÊU CẦU: Có bằng lái phù hợp, thông thạo tuyến đường, trung thực và tuân thủ an toàn giao thông.", "{\"demo\":true}");
+        createJdIfNotExists(recruiter, "Kỹ sư dữ liệu và nền tảng (Demo)", "Data Engineering", "2-5 năm", "Da Nang", new BigDecimal("25000000"), new BigDecimal("42000000"),
+                "TRÁCH NHIỆM: Xây dựng pipeline dữ liệu, xử lý luồng sự kiện và vận hành kho dữ liệu.\nYÊU CẦU: Python, SQL, Spark hoặc Kafka, PostgreSQL, Airflow và Docker.", "{\"demo\":true}");
+        createJdIfNotExists(recruiter, "Kỹ sư AI và Machine Learning (Demo)", "AI / Machine Learning", "2-5 năm", "Ha Noi", new BigDecimal("28000000"), new BigDecimal("48000000"),
+                "TRÁCH NHIỆM: Huấn luyện và triển khai mô hình AI, xây dựng dịch vụ inference và theo dõi chất lượng mô hình.\nYÊU CẦU: Python, PyTorch hoặc TensorFlow, xử lý dữ liệu, REST API và hiểu biết về MLOps.", "{\"demo\":true}");
+        createJdIfNotExists(recruiter, "Kỹ sư DevOps và Cloud (Demo)", "DevOps & Cloud", "2-5 năm", "Ha Noi", new BigDecimal("25000000"), new BigDecimal("45000000"),
+                "TRÁCH NHIỆM: Tự động hóa triển khai, quản lý hạ tầng cloud và cải thiện độ tin cậy hệ thống.\nYÊU CẦU: Linux, Docker, Kubernetes, AWS hoặc GCP, Terraform và CI/CD.", "{\"demo\":true}");
+    }
+
+    private void seedBulkCandidateSamples() {
+        String[] domains = {"Information Technology", "Frontend", "Data Engineering", "AI / Machine Learning", "Xây dựng / Kiến trúc", "Vận tải / Logistics"};
+        String[] titles = {"Backend Engineer", "Frontend Engineer", "Data Engineer", "AI Engineer", "Kỹ sư xây dựng", "Tài xế giao nhận"};
+        String[] skills = {
+                "Java, Spring Boot, REST API, PostgreSQL, Redis, Docker, Kubernetes, microservices",
+                "React, TypeScript, Next.js, HTML, CSS, accessibility, responsive design, REST API",
+                "Python, SQL, Apache Spark, Kafka, Airflow, PostgreSQL, ETL, data warehouse",
+                "Python, PyTorch, TensorFlow, machine learning, NLP, model serving, FastAPI",
+                "AutoCAD, Revit, đọc bản vẽ, giám sát công trình, dự toán, an toàn xây dựng",
+                "Bằng lái B2, giao nhận, quản lý lộ trình, kiểm tra phương tiện, an toàn giao thông"
+        };
+        String[] locations = {"Ha Noi", "Ha Noi", "Da Nang", "Ho Chi Minh", "Ha Noi", "Ho Chi Minh"};
+        String[] domainVectors = new String[domains.length];
+        for (int i = 1; i <= 36; i++) {
+            final int profileNo = i;
+            int role = (i - 1) % domains.length;
+            String email = String.format("demo.candidate.%02d@test.local", profileNo);
+            Candidate candidate = candidateRepository.findByEmail(email).orElseGet(() -> {
+                Candidate created = new Candidate();
+                created.setEmail(email);
+                created.setPassword(passwordEncoder.encode("password123"));
+                created.setRole("ROLE_CANDIDATE");
+                created.setFullName(String.format("Ứng viên Demo %02d", profileNo));
+                created.setAddress(locations[role]);
+                created.setPhone(String.format("090000%04d", profileNo));
+                created.setStatus("ACTIVE");
+                created.setCreatedAt(Instant.now());
+                created.setUpdatedAt(Instant.now());
+                return candidateRepository.save(created);
+            });
+            int experience = 1 + ((i - 1) / domains.length);
+            String title = titles[role] + " " + String.format("Demo %02d", i);
+            String rawText = String.format("HỒ SƠ ỨNG VIÊN: %s\nVị trí: %s\nKinh nghiệm: %d năm\nKỹ năng: %s\nDự án: Đã tham gia triển khai sản phẩm thực tế, phối hợp nhóm và bàn giao theo tiến độ.",
+                    candidate.getFullName(), titles[role], experience, skills[role]);
+            boolean exists = cvRepository.findByCandidate(candidate).stream().anyMatch(cv -> cv.getCvTitle().equalsIgnoreCase(title));
+            if (!exists) {
+                if (domainVectors[role] == null) domainVectors[role] = safeEmbed(titles[role] + " " + skills[role]);
+                createCvIfNotExists(candidate, title, domains[role], experience + " năm", locations[role], rawText,
+                        String.format("{\"demo\":true,\"skills\":\"%s\"}", skills[role]), domainVectors[role]);
+            }
+        }
+    }
+
+    private void seedDemoApplications(Recruitment demoRecruiter) {
+        if (demoRecruiter == null) return;
+        List<Cv> cvs = cvRepository.findAll();
+        List<Jd> jds = jdRepository.findByRecruitment(demoRecruiter).stream()
+                .filter(jd -> "OPEN".equals(jd.getStatus()) && jd.getJobTitle().endsWith("(Demo)"))
+                .toList();
+        if (cvs.isEmpty() || jds.isEmpty()) return;
+        for (int cvIndex = 0; cvIndex < cvs.size(); cvIndex++) {
+            Cv cv = cvs.get(cvIndex);
+            if (!cv.getCandidate().getEmail().endsWith("@test.local")) continue;
+            for (int slot = 0; slot < Math.min(5, jds.size()); slot++) {
+                int jdIndex = Math.floorMod(cvIndex + slot * 2, jds.size());
+                Jd jd = jds.get(jdIndex);
+                if (applyJobRepository.findByCvAndJd(cv, jd).isPresent()) continue;
+                int score = Math.floorMod(cvIndex * 19 + jdIndex * 13, 101);
+                ApplyJob application = new ApplyJob();
+                application.setCv(cv);
+                application.setCandidateId(cv.getCandidate().getUserId());
+                application.setJd(jd);
+                application.setCvTitleSnapshot(cv.getCvTitle());
+                application.setCvTextSnapshot(cv.getRawText());
+                application.setCvFileUrlSnapshot(cv.getFileUrl());
+                application.setCvMetadataSnapshot(cv.getMetaData());
+                application.setMatchScore(BigDecimal.valueOf(score));
+                application.setEvaluationReason("Điểm giả lập được tạo tự động chỉ để thử bộ lọc, không phải đánh giá CV–JD.");
+                application.setEvaluationGaps("");
+                application.setEvaluationRecommendations("Chọn Đánh giá CV–JD để chạy đánh giá thật khi CV có nội dung và dịch vụ AI sẵn sàng.");
+                application.setStatus(score >= 85 ? "ACCEPTED" : score >= 70 ? "INTERVIEW" : score >= 30 ? (cvIndex % 2 == 0 ? "REVIEWING" : "PENDING") : "REJECTED");
+                application.setDemoData(true);
+                applyJobRepository.save(application);
+            }
+        }
     }
 
     private void createJdIfNotExists(
@@ -502,8 +617,22 @@ public class DataInitializer implements CommandLineRunner {
         boolean exists = cvRepository.findByCandidate(candidate).stream()
                 .anyMatch(c -> c.getCvTitle().equalsIgnoreCase(title));
         if (exists) return;
+        createCvIfNotExists(candidate, title, domain, exp, khuVuc, rawText, metaData, safeEmbed(title + " " + rawText));
+    }
 
-        String vector = safeEmbed(title + " " + rawText);
+    private void createCvIfNotExists(
+            Candidate candidate,
+            String title,
+            String domain,
+            String exp,
+            String khuVuc,
+            String rawText,
+            String metaData,
+            String vector) {
+
+        boolean exists = cvRepository.findByCandidate(candidate).stream()
+                .anyMatch(c -> c.getCvTitle().equalsIgnoreCase(title));
+        if (exists) return;
 
         Cv cv = new Cv();
         cv.setCandidate(candidate);

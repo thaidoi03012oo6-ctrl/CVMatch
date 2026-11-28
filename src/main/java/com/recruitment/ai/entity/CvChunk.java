@@ -25,7 +25,7 @@ public class CvChunk {
     @Column(name = "vector", columnDefinition = "vector(768)", nullable = false)
     private String vector;
 
-    @Column(name = "meta_data", columnDefinition = "jsonb")
+    @Column(name = "meta_data", columnDefinition = "TEXT")
     private String metaData;
 
     public CvChunk() {}

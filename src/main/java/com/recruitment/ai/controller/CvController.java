@@ -57,6 +57,20 @@ public class CvController {
         return ResponseEntity.ok(savedCv);
     }
 
+    @PostMapping(value = "/text", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<Cv> createCvFromText(@RequestBody Map<String, String> body, Authentication authentication) {
+        UUID candidateId = UUID.fromString(authentication.getName());
+        Candidate candidate = candidateRepository.findById(candidateId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy ứng viên!"));
+        Cv savedCv = cvProcessingService.processAndSaveCvFromText(body.get("rawText"), candidate);
+        if (body.get("fullName") != null && !body.get("fullName").isBlank()) candidate.setFullName(body.get("fullName").trim());
+        if (body.get("phone") != null && !body.get("phone").isBlank()) candidate.setPhone(body.get("phone").trim());
+        if (body.get("address") != null && !body.get("address").isBlank()) candidate.setAddress(body.get("address").trim());
+        candidateRepository.save(candidate);
+        return ResponseEntity.ok(savedCv);
+    }
+
     @GetMapping("/my-cvs")
     @PreAuthorize("hasRole('CANDIDATE')")
     public ResponseEntity<List<Cv>> getMyCvs(Authentication authentication) {
@@ -68,18 +82,31 @@ public class CvController {
     }
 
     @GetMapping("/search")
+    @PreAuthorize("hasAnyRole('RECRUITMENT', 'ADMIN')")
     public ResponseEntity<List<CvSearchResultDto>> searchCvs(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String domain,
             @RequestParam(required = false) String khuVuc,
-            @RequestParam(defaultValue = "10") int topK) {
+            @RequestParam(defaultValue = "10") int topK,
+            Authentication authentication) {
 
-        List<CvSearchResultDto> results = cvProcessingService.searchCvs(keyword, domain, khuVuc, topK);
+        boolean isAdmin = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        UUID recruiterId = isAdmin ? null : UUID.fromString(authentication.getName());
+        List<CvSearchResultDto> results = cvProcessingService.searchCvs(keyword, domain, khuVuc, topK, recruiterId);
         return ResponseEntity.ok(results);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Cv> getCvById(@PathVariable UUID id) {
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'RECRUITMENT', 'ADMIN')")
+    public ResponseEntity<?> getCvById(@PathVariable UUID id, Authentication authentication) {
+        Cv cv = cvRepository.findById(id).orElse(null);
+        if (cv == null) return ResponseEntity.notFound().build();
+        boolean isAdmin = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_CANDIDATE"))
+                && cv.getCandidate().getUserId().toString().equals(authentication.getName());
+        boolean isRecruiter = authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_RECRUITMENT"))
+                && applyJobRepository.existsByCvIdAndRecruiterId(id, UUID.fromString(authentication.getName()));
+        if (!isAdmin && !isOwner && !isRecruiter) return ResponseEntity.status(403).body(Map.of("error", "Bạn không có quyền xem CV này"));
         return cvRepository.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
@@ -102,6 +129,7 @@ public class CvController {
         if (!isAdmin && !cv.getCandidate().getUserId().equals(currentUserId)) {
             return ResponseEntity.status(403).body(Map.of("error", "Bạn không có quyền chỉnh sửa CV này"));
         }
+
 
         if (body.containsKey("cvTitle")) cv.setCvTitle(body.get("cvTitle"));
         if (body.containsKey("domain")) cv.setDomain(body.get("domain"));
@@ -127,7 +155,9 @@ public class CvController {
             return ResponseEntity.status(403).body(Map.of("error", "Bạn không có quyền xóa CV này"));
         }
 
-        applyJobRepository.deleteByCv(cv);
+        if (applyJobRepository.existsByCv(cv)) {
+            return ResponseEntity.status(409).body(Map.of("error", "CV đã được gửi trong hồ sơ ứng tuyển nên không thể xóa"));
+        }
         suggestedMatchRepository.deleteByCv(cv);
         cvRepository.delete(cv);
 

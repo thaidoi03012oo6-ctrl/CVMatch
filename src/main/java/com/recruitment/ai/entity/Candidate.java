@@ -23,9 +23,6 @@ public class Candidate extends User {
     @Column(name = "phone")
     private String phone;
 
-    @Column(name = "status")
-    private String status = "ACTIVE";
-
     @JsonIgnore
     @OneToMany(mappedBy = "candidate", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Cv> cvList = new ArrayList<>();
@@ -43,9 +40,6 @@ public class Candidate extends User {
 
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
-
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
 
     public List<Cv> getCvList() { return cvList; }
     public void setCvList(List<Cv> cvList) { this.cvList = cvList; }

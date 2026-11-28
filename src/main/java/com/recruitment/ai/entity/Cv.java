@@ -44,8 +44,11 @@ public class Cv {
     @Column(name = "vector", columnDefinition = "vector(768)")
     private String vector;
 
-    @Column(name = "meta_data", columnDefinition = "jsonb")
+    @Column(name = "meta_data", columnDefinition = "TEXT")
     private String metaData;
+
+    @Column(name = "status")
+    private String status = "ACTIVE"; // ACTIVE, HIDDEN
 
     @Column(name = "created_at")
     private Instant createdAt = Instant.now();
@@ -85,6 +88,9 @@ public class Cv {
 
     public String getMetaData() { return metaData; }
     public void setMetaData(String metaData) { this.metaData = metaData; }
+
+    public String getStatus() { return status != null ? status : "ACTIVE"; }
+    public void setStatus(String status) { this.status = status; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

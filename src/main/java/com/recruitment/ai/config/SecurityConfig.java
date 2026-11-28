@@ -40,10 +40,10 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/index.html", "/favicon.ico", "/static/**", "/css/**", "/js/**").permitAll()
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/images/**", "/static/**", "/css/**", "/js/**").permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers("/api/v1/chatbot/**").permitAll()
-                .requestMatchers("/api/v1/cvs/search", "/api/v1/jds/search").permitAll()
+                .requestMatchers("/api/v1/jds/search").permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/api/v1/apply/**").authenticated()
                 .anyRequest().authenticated()
